@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block title %}📊 Stats{% endblock %}
+
+{% block content %}
+<div style="max-width: 600px; margin: 1rem auto;">
+  <h1>📊 Stats</h1>
+
+  <!-- Streak -->
+  <div style="
+    background: #e8f5e9; border-left: 4px solid #4caf50;
+    padding: 1rem; margin-bottom: 1.5rem;
+    border-radius: 4px;
+  ">
+    <h2>🔥 Current Streak</h2>
+    <p style="font-size: 2rem; margin: 0;">
+      {{ streak }} day{{ 's' if streak != 1 else '' }}
+    </p>
+    <p style="color: #555; margin-top: 0.25rem;">
+      Consecutive days with ≥1 Pomodoro session
+    </p>
+  </div>
+
+  <!-- Weekly Summary -->
+  <h2>📅 This Week (Mon–Sun)</h2>
+  <p><strong>Total:</strong> {{ total_week }} session{{ 's' if total_week != 1 else '' }}</p>
+
+  <table style="width: 100%; border-collapse: collapse; margin-top: 1rem;">
+    <thead>
+      <tr style="border-bottom: 2px solid #ccc;">
+        <th style="text-align: left; padding: 0.5rem 0;">Day</th>
+        <th style="text-align: center; padding: 0.5rem 0;">Sessions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for day_date, count in week_data %}
+        <tr style="border-bottom: 1px solid #eee;">
+          <td style="padding: 0.5rem 0;">
+            {{ day_date.strftime('%a') }}
+            {% if day_date == today %}<strong> (today)</strong>{% endif %}
+          </td>
+          <td style="text-align: center; padding: 0.5rem 0;">
+            {% if count > 0 %}
+              <span style="background: #4caf50; color: white; padding: 0.2rem 0.6rem; border-radius: 12px;">
+                {{ count }}
+              </span>
+            {% else %}
+              <span style="color: #999;">—</span>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <p style="font-size: 0.9rem; color: #777; margin-top: 1rem;">
+    Week ends: {{ week_ended.strftime('%b %-d') }}
+  </p>
+</div>
+{% endblock %}

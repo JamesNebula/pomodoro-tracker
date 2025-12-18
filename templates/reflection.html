@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>Reflection for {{ date }}</h2>
+
+<form method="POST">
+  {{ form.hidden_tag() }}  <!-- 🔑 MUST include this for CSRF -->
+  {{ form.reflection(rows=6, placeholder="What did you study today?") }}
+  <br>
+  {{ form.submit() }}
+</form>
+{% endblock %}

@@ -1,0 +1,234 @@
+{% extends "base.html" %}
+
+{% block content %}
+<!-- ✅ Full-width centering wrapper -->
+<div style="max-width: 600px; margin: 1rem auto; text-align: center;">
+
+  <!-- 🔘 Navigation Tabs -->
+  <div style="
+    display: flex; 
+    gap: 0.5rem; 
+    justify-content: center; 
+    margin: 1rem 0; 
+    flex-wrap: wrap;
+  ">
+    <button onclick="showSection('timer')" 
+            style="padding: 0.5rem 1rem; background: #e3f2fd; border: none; border-radius: 4px; cursor: pointer; font-weight: bold;">
+      🍅 Timer
+    </button>
+    <button onclick="showSection('reflections')" 
+            style="padding: 0.5rem 1rem; background: #f3e5f5; border: none; border-radius: 4px; cursor: pointer; font-weight: bold;">
+      📝 Reflections
+    </button>
+    <button onclick="showSection('stats')" 
+            style="padding: 0.5rem 1rem; background: #e8f5e9; border: none; border-radius: 4px; cursor: pointer; font-weight: bold;">
+      📊 Stats
+    </button>
+  </div>
+
+  <!-- 🍅 Timer Section (default view) -->
+  <div id="timer-section">
+    <h1>🍅 Pomodoro Tracker</h1>
+    <p>Study sessions today: <strong>{{ session_count }}</strong></p>
+
+    <!-- ✅ Centered timer display -->
+    <div id="timer-display" 
+         style="font-size: 3rem; margin: 1.5rem 0; font-family: monospace; font-weight: bold;">
+      25:00
+    </div>
+    <div id="phase" style="font-size: 1.2rem; margin-bottom: 1rem; min-height: 1.5em; font-weight: 500;">
+      Ready
+    </div>
+
+    <button id="control-btn" 
+            onclick="toggleTimer()"
+            style="font-size: 1.2rem; padding: 0.75rem 1.5rem; margin-bottom: 1.5rem;">
+      ▶️ Start Study
+    </button>
+
+    <audio id="bell-sound" preload="auto">
+      <source src="https://www.soundjay.com/misc/sounds/bell-ringing-05.mp3" type="audio/mpeg">
+    </audio>
+
+    <hr style="margin: 2rem auto; width: 80%;">
+    <h3 style="text-align: center;">📝 Daily Reflection</h3>
+    <form method="POST" action="{{ url_for('main.reflection_view') }}" style="text-align: center;">
+      {{ reflection_form.hidden_tag() }}
+      {{ reflection_form.reflection(
+           rows=4,
+           placeholder="What did you study today?",
+           style="width: 100%; margin-bottom: 1rem;"
+      ) }}
+      <button type="submit" 
+              style="font-size: 1rem; padding: 0.5rem 1rem; background: #4caf50; color: white; border: none; border-radius: 4px;">
+        ✅ Save Reflection
+      </button>
+    </form>
+  </div>
+
+  <!-- 📝 Reflections Section -->
+  <div id="reflections-section" style="display: none; text-align: left;">
+    <h2>📝 Past Reflections</h2>
+    {% if reflections %}
+      {% for r in reflections %}
+        <div style="
+          border: 1px solid #eee;
+          border-radius: 8px;
+          padding: 1rem;
+          margin-bottom: 1rem;
+          background: #fafafa;
+        ">
+          <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+            <strong>{{ r.date.strftime('%a, %b %-d') }}</strong>
+            <span style="color: #555;">🍅 {{ r.study_sessions }}</span>
+          </div>
+          <div style="white-space: pre-wrap;">{{ r.reflection }}</div>
+        </div>
+      {% endfor %}
+    {% else %}
+      <p><em>No reflections yet.</em></p>
+    {% endif %}
+  </div>
+
+  <!-- 📊 Stats Section -->
+  <div id="stats-section" style="display: none; text-align: left;">
+    <h2>📊 Stats</h2>
+
+    <!-- Streak -->
+    <div style="
+      background: #e8f5e9;
+      border-left: 4px solid #4caf50;
+      padding: 1rem;
+      margin-bottom: 1.5rem;
+      border-radius: 4px;
+    ">
+      <h3>🔥 Current Streak</h3>
+      <p style="font-size: 1.8rem; margin: 0;">
+        {{ streak }} day{{ 's' if streak != 1 else '' }}
+      </p>
+    </div>
+
+    <!-- Weekly -->
+    <h3>📅 This Week (Mon–Sun)</h3>
+    <p><strong>Total:</strong> {{ total_week }} session{{ 's' if total_week != 1 else '' }}</p>
+    <table style="width: 100%; border-collapse: collapse; margin-top: 0.5rem;">
+      <tbody>
+        {% for day_date, count in week_data %}
+          <tr style="border-bottom: 1px solid #eee;">
+            <td style="padding: 0.5rem 0;">{{ day_date.strftime('%a') }}{% if day_date == today %} <strong>★</strong>{% endif %}</td>
+            <td style="text-align: right; padding: 0.5rem 0;">
+              {% if count > 0 %}
+                <span style="background: #4caf50; color: white; padding: 0.2rem 0.6rem; border-radius: 12px;">{{ count }}</span>
+              {% else %}
+                <span style="color: #999;">—</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+  let countdown = null;
+let remainingSeconds = 25 * 60;
+let currentPhase = 'idle'; // 'idle', 'studying', 'resting'
+const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+const bell = document.getElementById('bell-sound');
+
+function formatTime(seconds) {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
+
+function updateUI() {
+    document.getElementById('timer-display').textContent = formatTime(remainingSeconds);
+    const btn = document.getElementById('control-btn');
+    
+    if (currentPhase === 'studying') {
+        document.getElementById('phase').textContent = '🍅 Studying';
+        btn.textContent = '⏸️ Pause';
+        btn.style.background = '#e3f2fd';
+    } else if (currentPhase === 'resting') {
+        document.getElementById('phase').textContent = '☕ Resting';
+        btn.textContent = '⏸️ Pause';
+        btn.style.background = '#f3e5f5';
+    } else {
+        document.getElementById('phase').textContent = 'Ready';
+        btn.textContent = remainingSeconds === 0 ? '▶️ Start Study' : '▶️ Resume';
+        btn.style.background = '';
+    }
+}
+
+function startCountdown(durationSec) {
+    if (countdown) clearInterval(countdown);
+    
+    remainingSeconds = durationSec;
+    updateUI();
+
+    countdown = setInterval(() => {
+        remainingSeconds--;
+        updateUI();
+
+        if (remainingSeconds <= 0) {
+            clearInterval(countdown);
+            countdown = null;
+            bell.play().catch(e => console.log("Audio play failed:", e));
+
+            if (currentPhase === 'studying') {
+                // ✅ Record study session after timer ends
+                fetch("/study", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRFToken": csrfToken
+                    }
+                }).then(response => {
+                    if (response.ok) {
+                        // Auto-start 5-min rest
+                        currentPhase = 'resting';
+                        startCountdown(5 * 60);
+                    } else {
+                        alert("Failed to record session");
+                    }
+                });
+            } else if (currentPhase === 'resting') {
+                // Rest done → back to idle
+                currentPhase = 'idle';
+                updateUI();
+            }
+        }
+    }, 1000);
+}
+
+function toggleTimer() {
+    if (currentPhase === 'idle') {
+        currentPhase = 'studying';
+        const duration = remainingSeconds > 0 ? remainingSeconds : 25 * 60;
+        startCountdown(duration);
+    } else if (currentPhase === 'studying' || currentPhase === 'resting') {
+        // Pause
+        if (countdown) {
+            clearInterval(countdown);
+            countdown = null;
+            currentPhase = 'idle';
+            updateUI();
+        }
+    }
+}
+
+// Show/hide sections
+function showSection(sectionId) {
+  document.getElementById('timer-section').style.display = 'none';
+  document.getElementById('reflections-section').style.display = 'none';
+  document.getElementById('stats-section').style.display = 'none';
+  document.getElementById(sectionId + '-section').style.display = 'block';
+}
+
+// Initialize
+updateUI();
+showSection('timer');
+</script>
+{% endblock %}
